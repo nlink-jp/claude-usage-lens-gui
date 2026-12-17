@@ -3,6 +3,25 @@
 All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.4.4] - 2026-12-17
+
+### Changed
+
+- **Bundles claude-usage-lens v0.10.0** (was v0.9.2). A refresh no longer fails
+  with `database is locked` while another process reads the store, and a source
+  folder that is a symlink is now read. Where the clocks skip midnight (Chile,
+  Cuba, Egypt), a day no longer begins an hour early. See the CLI's CHANGELOG.
+- **A source that cannot be read is now said.** Until now it was taken for an
+  empty one. The figures stay on screen, and the popover and the analysis window
+  say that the newest usage may be missing, and why.
+
+### Fixed
+
+- **A refresh could hang for good** when the CLI wrote a lot to its error output.
+  The app now reads that output while the CLI runs.
+- The popover showed old figures without a word when a later refresh failed. It
+  now says why beside them.
+
 ## [0.4.3] - 2026-11-13
 
 ### Fixed
@@ -370,7 +389,9 @@ Bundles `claude-usage-lens` **v0.2.2** (which adds its own security hardening).
   cleaner with `MenuBarExtra`/`NSStatusItem`. macOS-only.
 - Requires `claude-usage-lens` with `report --dense` (contiguous daily series).
 
-[Unreleased]: https://github.com/nlink-jp/claude-usage-lens-gui/compare/v0.4.2...HEAD
+[Unreleased]: https://github.com/nlink-jp/claude-usage-lens-gui/compare/v0.4.4...HEAD
+[0.4.4]: https://github.com/nlink-jp/claude-usage-lens-gui/compare/v0.4.3...v0.4.4
+[0.4.3]: https://github.com/nlink-jp/claude-usage-lens-gui/compare/v0.4.2...v0.4.3
 [0.4.2]: https://github.com/nlink-jp/claude-usage-lens-gui/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/nlink-jp/claude-usage-lens-gui/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/nlink-jp/claude-usage-lens-gui/compare/v0.3.4...v0.4.0

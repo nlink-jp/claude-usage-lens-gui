@@ -36,6 +36,13 @@ struct PopoverView: View {
                 if let u = model.unpriced {
                     unpricedSection(u)
                 }
+
+                // Figures on screen must not hide that they are stale or incomplete.
+                if let notice = model.notice {
+                    Label(notice, systemImage: "exclamationmark.triangle")
+                        .font(.caption2).foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             } else if let err = model.lastError {
                 Label("Couldn't load usage", systemImage: "exclamationmark.triangle")
                     .foregroundStyle(.orange)

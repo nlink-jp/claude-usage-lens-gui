@@ -28,6 +28,8 @@ macOS 14+ (Apple silicon). Released — signed with Developer ID and notarized.
   changes (an app update), the app reprices the stored Claude Code history once
   at launch, before its first refresh. This also fixes rates the previous
   build got wrong rather than missed — which no badge can show.
+- **A source that cannot be read does not hide the rest**: the figures stay on
+  screen, and the popover says that the newest usage may be missing, and why.
 - **Version**: the running build's version is printed in the popover footer
   (selectable) — a menu-bar app has no `--version` to run.
 - **Analysis window**: period total plus daily trend, per-model and top-project

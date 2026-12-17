@@ -12,6 +12,7 @@ final class UsageModel: ObservableObject {
     @Published var notificationsDenied = false  // the OS refuses notifications; the toggle alone cannot say so
     @Published var lastError: String?       // short, user-facing summary
     @Published var lastErrorDetail: String? // raw CLI output, shown smaller
+    @Published var ingestError: String?     // the last ingest failed; the figures shown may lack the newest usage
     @Published var lastUpdated: Date?
     @Published var unpriced: UnpricedUsage?  // $0-but-billable turns in the last 30 days (nil = none)
     @Published var repricePhase: RepricePhase = .idle  // the Reprice button's own state, per badge episode
@@ -29,6 +30,20 @@ final class UsageModel: ObservableObject {
     private var timer: Timer?
     private var activity: NSObjectProtocol?  // App Nap opt-out (retain for the app's lifetime)
     private let queue = DispatchQueue(label: "jp.nlink.claude-usage-lens-gui.cli", qos: .utility)
+
+    /// What to say beside figures that are on screen: they are stale (a query
+    /// failed) or may be incomplete (the ingest did).
+    var notice: String? { lastError ?? ingestError }
+
+    /// Run an ingest; nil when it succeeded, else what to show beside the figures.
+    static func ingestNotice(_ ingest: () throws -> Void) -> String? {
+        do {
+            try ingest()
+            return nil
+        } catch {
+            return "The newest usage may be missing. \((error as? LocalizedError)?.errorDescription ?? "\(error)")"
+        }
+    }
 
     /// Today's cost as "$12.34" (menu-bar / popover).
     var todayPrice: String {
@@ -317,7 +332,9 @@ final class UsageModel: ObservableObject {
         queue.async { [weak self] in
             guard let self else { return }
             do {
-                try CLIRunner.ingest()
+                // A failed ingest still stored what it could read (a source it may
+                // not enter, say), so the figures are read and shown either way.
+                let ingestError = Self.ingestNotice { try CLIRunner.ingest() }
                 let s = try CLIRunner.summary(since: "today")
                 // Actual last-30-days total, on the same calendar window the
                 // analysis panel uses, so the two reconcile.
@@ -334,6 +351,7 @@ final class UsageModel: ObservableObject {
                     self.applyWeekly(self.buildWeeklyStatus(), notify: true)
                     self.lastError = nil
                     self.lastErrorDetail = nil
+                    self.ingestError = ingestError
                     self.lastUpdated = Date()
                 }
             } catch {

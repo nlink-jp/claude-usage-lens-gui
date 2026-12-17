@@ -81,6 +81,15 @@ assets/             AppIcon-1024.png (→ AppIcon.icns at build)
   `CLIError.summarize` (crash / permission / missing path / first stderr line);
   `UsageModel` exposes `lastError` (summary) + `lastErrorDetail` (raw), and the
   popover shows the summary with the raw output as smaller, selectable detail.
+- **A failed ingest is not a failed refresh.** The CLI exits non-zero when it
+  cannot read one source, after storing what the others held. So `refreshToday`
+  catches the ingest alone (`ingestNotice`), reads the figures anyway and
+  publishes `ingestError`; `notice` (`lastError ?? ingestError`) is the line
+  shown beside figures that are on screen. `RefreshTests` runs it against a
+  stand-in CLI.
+- **stderr is drained while stdout is read** (`CLIRunner.run(executable:_:)`,
+  the same code as active-lens-gui): read one after the other, a child that
+  fills the stderr pipe waits for this side, which waits for it, forever.
 - **Unpriced badge (CLI ≥ 0.7.0 contract)**: `report --summary --json` carries
   `unpriced_records` / `unpriced_models` — Claude Code rows that hold tokens at
   $0 (a model the CLI's table didn't know at ingest, or a table updated since

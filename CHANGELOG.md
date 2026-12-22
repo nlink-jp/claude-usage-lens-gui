@@ -3,6 +3,17 @@
 All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.4.5] - 2026-12-22
+
+### Fixed
+
+- **Claude Opus 5.6 usage showed as $0.** The bundled CLI is now **v0.10.1**
+  (was v0.10.0), which prices Claude Opus 5.6 ($4 / $20 per 1M tokens, fast mode
+  at $8 / $40) and Claude Sonnet 5.6 ($2 / $10), both with cache reads at 0.05×.
+  Until now their turns were counted as free and flagged by the unpriced badge.
+  The app reprices stored history once at its first launch after the update, so
+  past figures correct themselves.
+
 ## [0.4.4] - 2026-12-17
 
 ### Changed
@@ -389,7 +400,8 @@ Bundles `claude-usage-lens` **v0.2.2** (which adds its own security hardening).
   cleaner with `MenuBarExtra`/`NSStatusItem`. macOS-only.
 - Requires `claude-usage-lens` with `report --dense` (contiguous daily series).
 
-[Unreleased]: https://github.com/nlink-jp/claude-usage-lens-gui/compare/v0.4.4...HEAD
+[Unreleased]: https://github.com/nlink-jp/claude-usage-lens-gui/compare/v0.4.5...HEAD
+[0.4.5]: https://github.com/nlink-jp/claude-usage-lens-gui/compare/v0.4.4...v0.4.5
 [0.4.4]: https://github.com/nlink-jp/claude-usage-lens-gui/compare/v0.4.3...v0.4.4
 [0.4.3]: https://github.com/nlink-jp/claude-usage-lens-gui/compare/v0.4.2...v0.4.3
 [0.4.2]: https://github.com/nlink-jp/claude-usage-lens-gui/compare/v0.4.1...v0.4.2

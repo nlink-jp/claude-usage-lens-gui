@@ -3,6 +3,12 @@
 All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Fixed
+
+- At 90 days, the dates under the daily chart were cut to the width of one bar.
+
 ## [0.4.5] - 2026-12-22
 
 ### Fixed

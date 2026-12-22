@@ -6,7 +6,18 @@ enum DailyMetric: String, CaseIterable, Identifiable {
     case cost, tokens
     var id: String { rawValue }
     var label: String { self == .cost ? "Cost" : "Tokens" }
-    var title: String { self == .cost ? "Daily cost (USD)" : "Daily tokens (in + out + cache)" }
+
+    /// The chart's heading for the chosen series. Kept short enough to sit
+    /// on one line beside the controls at the window's minimum width — a
+    /// heading that wraps for one metric moves the chart when it is switched.
+    func title(_ series: DailySeries) -> String {
+        "\(series.label) \(self == .cost ? "cost (USD)" : "tokens")"
+    }
+
+    /// What the heading leaves out, for its tooltip.
+    var titleHelp: String {
+        self == .cost ? "Cost in US dollars" : "Tokens = input + output + cache"
+    }
 
     /// The plotted value for a row.
     func value(_ r: Row) -> Double {
@@ -25,6 +36,14 @@ enum DailyMetric: String, CaseIterable, Identifiable {
     }
 }
 
+/// How the day-by-day chart draws the period: each day on its own, or the
+/// running total. Persisted via @AppStorage.
+enum DailySeries: String, CaseIterable, Identifiable {
+    case daily, cumulative
+    var id: String { rawValue }
+    var label: String { self == .daily ? "Daily" : "Cumulative" }
+}
+
 /// The expanded analysis window: daily cost trend, per-model and top-project
 /// breakdowns, over a selectable period. Data comes from the CLI's report --json.
 ///
@@ -34,6 +53,7 @@ enum DailyMetric: String, CaseIterable, Identifiable {
 struct AnalysisView: View {
     @EnvironmentObject var model: UsageModel
     @AppStorage("dailyMetric") private var dailyMetric: DailyMetric = .cost
+    @AppStorage("dailySeries") private var dailySeries: DailySeries = .daily
     @AppStorage("stackByModel") private var stackByModel = false
     @State private var hoverKey: String?
     @State private var hoverPoint: CGPoint?
@@ -62,6 +82,7 @@ struct AnalysisView: View {
                     Text("7 days").tag("7d")
                     Text("30 days").tag("30d")
                     Text("90 days").tag("90d")
+                    Text("This month").tag("month")
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
@@ -94,6 +115,7 @@ struct AnalysisView: View {
     }
 
     private var periodLabel: String {
+        if model.period == "month" { return "This month" }
         if model.period.hasSuffix("d"), let n = Int(model.period.dropLast()) {
             return "Last \(n) days"
         }
@@ -106,13 +128,22 @@ struct AnalysisView: View {
         GroupBox {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 12) {
-                    Text(dailyMetric.title)
+                    Text(dailyMetric.title(dailySeries))
+                        .lineLimit(1)
+                        .help(dailyMetric.titleHelp)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.secondary)
                     Spacer()
                     Toggle("By model", isOn: $stackByModel)
                         .toggleStyle(.checkbox)
                         .controlSize(.small)
+                    Picker("", selection: $dailySeries) {
+                        ForEach(DailySeries.allCases) { Text($0.label).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .fixedSize()
+                    .controlSize(.small)
                     Picker("", selection: $dailyMetric) {
                         ForEach(DailyMetric.allCases) { Text($0.label).tag($0) }
                     }
@@ -131,6 +162,13 @@ struct AnalysisView: View {
     private var dailyChart: some View {
         if model.dailyRows.isEmpty {
             emptyChart
+        } else if stackByModel && model.dailyByModelRows.isEmpty {
+            // The dense day series has a row for every day even when nothing
+            // was recorded; the per-model rows do not, and a stacked chart
+            // with no series would be a blank box.
+            emptyChart
+        } else if dailySeries == .cumulative {
+            if stackByModel { cumulativeStackedChart } else { cumulativeChart }
         } else if stackByModel {
             stackedChart
         } else {
@@ -149,40 +187,13 @@ struct AnalysisView: View {
                 .foregroundStyle(Color.accentColor.gradient)
                 .opacity(hoverKey == nil || hoverKey == row.key ? 1 : 0.35)
             }
-            if let key = hoverKey {
-                RuleMark(x: .value("Day", key))
-                    .foregroundStyle(.secondary.opacity(0.35))
-                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
-            }
+            hoverRule
         }
         .chartXAxis { dayAxis(model.dailyRows.map(\.key)) }
         .chartYAxis { metricYAxis }
         .chartOverlay { proxy in
-            GeometryReader { geo in
-                Rectangle().fill(.clear).contentShape(Rectangle())
-                    .onContinuousHover { phase in
-                        switch phase {
-                        case .active(let point):
-                            guard let plot = proxy.plotFrame else { clearHover(); return }
-                            let x = point.x - geo[plot].minX
-                            if let key: String = proxy.value(atX: x, as: String.self) {
-                                hoverKey = key
-                                hoverPoint = point
-                            }
-                        case .ended:
-                            clearHover()
-                        }
-                    }
-                // Floating tooltip anchored near the cursor, clamped inside the
-                // plot so it isn't cropped at the edges.
-                if let key = hoverKey,
-                   let row = model.dailyRows.first(where: { $0.key == key }),
-                   let pt = hoverPoint {
-                    tooltip(row)
-                        .fixedSize()
-                        .position(Self.tooltipPosition(near: pt, in: geo.size))
-                        .allowsHitTesting(false)
-                }
+            hoverLayer(proxy) { key in
+                if let row = model.dailyRows.first(where: { $0.key == key }) { tooltip(row) }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -212,11 +223,7 @@ struct AnalysisView: View {
                 .foregroundStyle(by: .value("Model", p.model))
                 .opacity(hoverKey == nil || hoverKey == p.day ? 1 : 0.3)
             }
-            if let key = hoverKey {
-                RuleMark(x: .value("Day", key))
-                    .foregroundStyle(.secondary.opacity(0.35))
-                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
-            }
+            hoverRule
         }
         .chartForegroundStyleScale(domain: ranked)
         .chartXScale(domain: days)
@@ -224,36 +231,135 @@ struct AnalysisView: View {
         .chartYAxis { metricYAxis }
         .chartLegend(position: .bottom, spacing: 8)
         .chartOverlay { proxy in
-            GeometryReader { geo in
-                Rectangle().fill(.clear).contentShape(Rectangle())
-                    .onContinuousHover { phase in
-                        switch phase {
-                        case .active(let point):
-                            guard let plot = proxy.plotFrame else { clearHover(); return }
-                            let x = point.x - geo[plot].minX
-                            if let key: String = proxy.value(atX: x, as: String.self) {
-                                hoverKey = key
-                                hoverPoint = point
-                            }
-                        case .ended:
-                            clearHover()
-                        }
-                    }
-                if let key = hoverKey, let pt = hoverPoint {
-                    let pts = dailyByModelPoints.filter { $0.day == key }
-                    stackTooltip(day: key, points: pts)
-                        .fixedSize()
-                        .position(Self.tooltipPosition(near: pt, in: geo.size, tip: CGSize(width: 200, height: 170)))
-                        .allowsHitTesting(false)
+            hoverLayer(proxy, tip: CGSize(width: 200, height: 170)) { key in
+                stackTooltip(day: key, points: dailyByModelPoints.filter { $0.day == key })
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    // MARK: - Cumulative charts
+
+    /// The running total over the period. No budget line: this app's budget is
+    /// weekly, and no period here is the budget's own week.
+    private var cumulativeChart: some View {
+        let points = Self.cumulativePoints(model.dailyRows, metric: dailyMetric)
+        let days = points.map(\.day)
+        return Chart {
+            ForEach(points) { p in
+                if points.count > 1 {
+                    AreaMark(x: .value("Day", p.day), y: .value(dailyMetric.label, p.total))
+                        .foregroundStyle(Color.accentColor.opacity(0.18))
+                    LineMark(x: .value("Day", p.day), y: .value(dailyMetric.label, p.total))
+                        .foregroundStyle(Color.accentColor)
+                } else {
+                    // One day (the 1st of the month) has no line to draw.
+                    BarMark(x: .value("Day", p.day), y: .value(dailyMetric.label, p.total))
+                        .foregroundStyle(Color.accentColor.gradient)
+                }
+            }
+            hoverRule
+        }
+        .chartXScale(domain: days)
+        .chartXAxis { dayAxis(days) }
+        .chartYAxis { metricYAxis }
+        .chartOverlay { proxy in
+            hoverLayer(proxy) { key in
+                if let p = points.first(where: { $0.day == key }) {
+                    cumulativeTooltip(p)
                 }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    /// Hover tooltip for the stacked chart: the day's per-model breakdown (in the
+    /// The running total split by model, stacked.
+    private var cumulativeStackedChart: some View {
+        let days = model.dailyRows.map(\.key)
+        let ranked = rankedModels()
+        let rank = Dictionary(uniqueKeysWithValues: ranked.enumerated().map { ($1, $0) })
+        let points = Self.cumulativeByModel(days: days, points: dailyByModelPoints).sorted {
+            $0.day != $1.day ? $0.day < $1.day : (rank[$0.model] ?? 0) < (rank[$1.model] ?? 0)
+        }
+        return Chart {
+            ForEach(points) { p in
+                if days.count > 1 {
+                    AreaMark(x: .value("Day", p.day), y: .value(dailyMetric.label, metricOf(p)))
+                        .foregroundStyle(by: .value("Model", p.model))
+                } else {
+                    BarMark(x: .value("Day", p.day), y: .value(dailyMetric.label, metricOf(p)))
+                        .foregroundStyle(by: .value("Model", p.model))
+                }
+            }
+            hoverRule
+        }
+        .chartForegroundStyleScale(domain: ranked)
+        .chartXScale(domain: days)
+        .chartXAxis { dayAxis(days) }
+        .chartYAxis { metricYAxis }
+        .chartLegend(position: .bottom, spacing: 8)
+        .chartOverlay { proxy in
+            hoverLayer(proxy, tip: CGSize(width: 200, height: 170)) { key in
+                stackTooltip(day: key, points: points.filter { $0.day == key && metricOf($0) > 0 },
+                             caption: "Total so far")
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    @ChartContentBuilder
+    private var hoverRule: some ChartContent {
+        if let key = hoverKey {
+            RuleMark(x: .value("Day", key))
+                .foregroundStyle(.secondary.opacity(0.35))
+                .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
+        }
+    }
+
+    /// Track the cursor over a day-keyed chart and float `content(day)` by it.
+    private func hoverLayer<Tip: View>(_ proxy: ChartProxy, tip: CGSize = CGSize(width: 150, height: 86),
+                                       @ViewBuilder content: @escaping (String) -> Tip) -> some View {
+        GeometryReader { geo in
+            Rectangle().fill(.clear).contentShape(Rectangle())
+                .onContinuousHover { phase in
+                    switch phase {
+                    case .active(let point):
+                        guard let plot = proxy.plotFrame else { clearHover(); return }
+                        let x = point.x - geo[plot].minX
+                        if let key: String = proxy.value(atX: x, as: String.self) {
+                            hoverKey = key
+                            hoverPoint = point
+                        }
+                    case .ended:
+                        clearHover()
+                    }
+                }
+            if let key = hoverKey, let pt = hoverPoint {
+                content(key)
+                    .fixedSize()
+                    .position(Self.tooltipPosition(near: pt, in: geo.size, tip: tip))
+                    .allowsHitTesting(false)
+            }
+        }
+    }
+
+    /// Hover tooltip for the running total: where it stands on that day, and
+    /// what the day itself added.
+    private func cumulativeTooltip(_ p: CumulativePoint) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(p.day).font(.caption.bold())
+            Text("\(metricString(p.total)) so far").font(.caption).monospacedDigit()
+            Text("+\(metricString(p.added)) that day").font(.caption2).foregroundStyle(.secondary)
+        }
+        .padding(6)
+        .background(RoundedRectangle(cornerRadius: 6).fill(.regularMaterial))
+        .shadow(radius: 2)
+        .fixedSize()
+    }
+
+    /// Hover tooltip for the stacked charts: the day's per-model breakdown (in the
     /// current metric) plus a total. Empty days read as "no activity".
-    private func stackTooltip(day: String, points: [DayModelPoint]) -> some View {
+    private func stackTooltip(day: String, points: [DayModelPoint], caption: String = "Total") -> some View {
         let sorted = points.sorted { metricOf($0) > metricOf($1) }
         return VStack(alignment: .leading, spacing: 3) {
             Text(day).font(.caption.bold())
@@ -270,7 +376,7 @@ struct AnalysisView: View {
                 }
                 Divider()
                 HStack(spacing: 10) {
-                    Text("Total").font(.caption2.bold())
+                    Text(caption).font(.caption2.bold())
                     Spacer()
                     Text(metricString(points.reduce(0) { $0 + metricOf($1) }))
                         .font(.caption2.bold()).monospacedDigit()
@@ -303,7 +409,7 @@ struct AnalysisView: View {
     }
 
     // Thin the labels on long ranges so they don't overlap; show MM-DD to keep
-    // each one short. Shared by both daily charts. The thinning is applied
+    // each one short. Shared by every day-keyed chart. The thinning is applied
     // inside the closure: handing the subset to `AxisMarks(values:)` left every
     // day labelled on this category axis.
     @AxisContentBuilder
@@ -469,6 +575,52 @@ struct AnalysisView: View {
     /// "claude-opus-4-8" → "opus-4-8" for a compact legend.
     static func shortModel(_ m: String) -> String {
         m.hasPrefix("claude-") ? String(m.dropFirst(7)) : m
+    }
+
+    // MARK: - Cumulative data
+
+    /// One day of the running total: where it stands, and what the day added.
+    struct CumulativePoint: Identifiable, Equatable {
+        let day: String
+        let total: Double
+        let added: Double
+        var id: String { day }
+    }
+
+    /// The running total of `metric` over day rows, in the order given (the
+    /// CLI's dense series is already chronological).
+    static func cumulativePoints(_ rows: [Row], metric: DailyMetric) -> [CumulativePoint] {
+        var sum = 0.0
+        return rows.map { r in
+            let v = metric.value(r)
+            sum += v
+            return CumulativePoint(day: r.key, total: sum, added: v)
+        }
+    }
+
+    /// Per-model running totals over `days`. The day,model rows are sparse (a
+    /// model has a row only on the days it was called), but a stacked area
+    /// needs every model on every day, so each model is carried forward — and
+    /// starts at zero before its first call.
+    static func cumulativeByModel(days: [String], points: [DayModelPoint]) -> [DayModelPoint] {
+        var byModel: [String: [String: (cost: Double, tokens: Double)]] = [:]
+        for p in points {
+            // Added, not assigned: two model ids can share one short name.
+            let had = byModel[p.model]?[p.day] ?? (0, 0)
+            byModel[p.model, default: [:]][p.day] = (had.cost + p.cost, had.tokens + p.tokens)
+        }
+        var out: [DayModelPoint] = []
+        for model in byModel.keys.sorted() {
+            var cost = 0.0, tokens = 0.0
+            for day in days {
+                if let p = byModel[model]?[day] {
+                    cost += p.cost
+                    tokens += p.tokens
+                }
+                out.append(DayModelPoint(id: "\(day)|\(model)", day: day, model: model, cost: cost, tokens: tokens))
+            }
+        }
+        return out
     }
 
     /// Place the hover tooltip near the cursor (to its upper-right, flipping left

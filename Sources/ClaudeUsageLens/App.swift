@@ -20,11 +20,13 @@ struct ClaudeUsageLensApp: App {
         Window("Usage Analysis", id: "analysis") {
             AnalysisView()
                 .environmentObject(model)
-                .frame(minWidth: 620, minHeight: 460)
+                // Narrower than about 700 the toolbar drops the period picker
+                // into its overflow menu: its four segments share one width.
+                .frame(minWidth: 720, minHeight: 460)
         }
         // Stated, not left to the content's ideal size: the breakdown lists
         // would otherwise open the window as tall and wide as their rows.
-        .defaultSize(width: 620, height: 460)
+        .defaultSize(width: 720, height: 460)
         .windowResizability(.contentMinSize)
 
         // A plain Window (not the Settings scene): a menu-bar (LSUIElement) app

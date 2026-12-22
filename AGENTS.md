@@ -76,6 +76,12 @@ assets/             AppIcon-1024.png (→ AppIcon.icns at build)
 - **Live menu-bar label**: the App holds `UsageModel` as `@StateObject`, so a
   `@Published` change re-evaluates the `MenuBarExtra` label. The refresh timer is
   started once from `makeModel()`.
+- **The toolbar sets the window's minimum width.** A segmented picker gives every
+  segment the width of the widest, and one that does not fit is dropped into the
+  toolbar's overflow menu. Measured with four periods: gone at 660, shown at 700;
+  the minimum is 720. Re-measure when a period is added or renamed.
+- **`month` is the app's word, not the CLI's.** `UsageModel.calendarSince` turns it
+  into the date of the 1st (gem-usage-lens has the keyword, this CLI does not).
 - **CLI work off the main thread**: `UsageModel` runs the CLI on a serial
   background queue and hops `@Published` writes back to main.
 - **Error surfacing**: a CLI failure becomes a friendly summary via the pure

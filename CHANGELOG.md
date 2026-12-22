@@ -5,6 +5,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **This month and a cumulative series in the analysis window.** The period
+  picker gains **This month** (since the 1st, local time), and the day-by-day
+  chart can be switched from **Daily** to **Cumulative** — the running total,
+  also stackable by model.
+
+### Changed
+
+- The analysis window is at least 720 points wide (was 620): with four periods
+  the picker no longer fits the toolbar below that.
+- The token chart's heading is now "Daily tokens" / "Cumulative tokens"; what
+  counts (input + output + cache) moved to the heading's tooltip.
+
 ### Fixed
 
 - At 90 days, the dates under the daily chart were cut to the width of one bar.

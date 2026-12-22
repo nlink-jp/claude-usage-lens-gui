@@ -35,10 +35,12 @@ not an actual bill.
 - **Click** the menu-bar item for the popover: today's cost, input/output/cache
   tokens, a 30-day projection, and a **Menu bar** display picker
   (**Price** `$12.34` / **Tokens** `277M` / **Both**, two lines).
-- **Analysis…** opens the charts window (7 / 30 / 90 days):
+- **Analysis…** opens the charts window (7 / 30 / 90 days, or **This month**):
   - Daily trend with a **Cost / Tokens** toggle, a gap-free series (empty days
     show as `$0`), and a **hover tooltip** for per-day detail.
-  - Optional **By model** stacking (each day split by model), and **Top
+  - **Daily / Cumulative**: each day on its own, or the running total over the
+    period.
+  - Optional **By model** stacking (either series split by model), and **Top
     projects**.
 
 ## Keep your usage history complete

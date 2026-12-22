@@ -296,12 +296,22 @@ final class UsageModel: ObservableObject {
     /// YYYY-MM-DD in `tz`, so a dense daily series spans exactly N calendar days
     /// aligned to the CLI's day buckets. The app uses the local timezone (and
     /// passes `--tz local` to the CLI) so "today" and day boundaries match the
-    /// user's local day. Non-"Nd" periods pass through unchanged. `from`/`tz` are
+    /// user's local day. "month" is the 1st of the current month in `tz`; any other
+    /// period passes through unchanged. `from`/`tz` are
     /// injectable for testing.
     static func calendarSince(_ period: String, from now: Date = Date(), tz: TimeZone = .current) -> String {
-        guard period.hasSuffix("d"), let n = Int(period.dropLast()), n > 0 else { return period }
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = tz
+        let n: Int
+        if period == "month" {
+            // The CLI has no "month" keyword. On the 22nd, the month so far is
+            // the last 22 days.
+            n = cal.component(.day, from: now)
+        } else if period.hasSuffix("d"), let days = Int(period.dropLast()), days > 0 {
+            n = days
+        } else {
+            return period
+        }
         let start = cal.date(byAdding: .day, value: -(n - 1), to: cal.startOfDay(for: now)) ?? now
         let f = DateFormatter()
         f.calendar = cal
